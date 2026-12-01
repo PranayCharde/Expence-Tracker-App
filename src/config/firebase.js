@@ -12,12 +12,12 @@ import { Platform } from "react-native";
 import safeStorage from "../utils/safeStorage";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCAQLFEdGoJWLPb3wAp96UpWOr79GeCG0Y",
-  authDomain: "spendwise-tracker-pranay-13.firebaseapp.com",
-  projectId: "spendwise-tracker-pranay-13",
-  storageBucket: "spendwise-tracker-pranay-13.firebasestorage.app",
-  messagingSenderId: "743686985267",
-  appId: "1:743686985267:web:ae77148cb0a353cd0f3546"
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "AIzaSyCAQLFEdGoJWLPb3wAp96UpWOr79GeCG0Y",
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || "spendwise-tracker-pranay-13.firebaseapp.com",
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || "spendwise-tracker-pranay-13",
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || "spendwise-tracker-pranay-13.firebasestorage.app",
+  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "743686985267",
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || "1:743686985267:web:ae77148cb0a353cd0f3546"
 };
 
 // Initialize Firebase App

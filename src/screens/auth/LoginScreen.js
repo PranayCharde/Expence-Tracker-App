@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { 
-  View, 
-  Text, 
-  TextInput, 
-  TouchableOpacity, 
-  StyleSheet, 
-  KeyboardAvoidingView, 
-  Platform, 
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
-  Alert 
+  Alert
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Mail, Lock, ArrowRight, Eye, EyeOff, ShieldCheck, KeyRound } from 'lucide-react-native';
@@ -57,8 +57,8 @@ const LoginScreen = ({ navigation }) => {
       console.error("Login error:", err);
       let msg = 'Failed to sign in. Please verify your email and password.';
       if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
-        msg = isAdminMode 
-          ? 'Invalid administrator credentials. Access restricted.' 
+        msg = isAdminMode
+          ? 'Invalid administrator credentials. Access restricted.'
           : 'Invalid email or password.';
       } else if (err.code === 'auth/invalid-email') {
         msg = 'Please enter a valid email address.';
@@ -98,12 +98,12 @@ const LoginScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
-      <KeyboardAvoidingView 
+      <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardView}
       >
-        <ScrollView 
-          contentContainerStyle={styles.scrollContent} 
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -114,8 +114,8 @@ const LoginScreen = ({ navigation }) => {
               {isAdminMode ? 'Administrator Portal' : 'Welcome back'}
             </Text>
             <Text style={[styles.subtitle, { color: themeColors.textSecondary }]}>
-              {isAdminMode 
-                ? 'Sign in to access platform controls & broadcast push notifications' 
+              {isAdminMode
+                ? 'Sign in to access platform controls & broadcast push notifications'
                 : 'Sign in to manage your budget and physical cash'}
             </Text>
           </View>
@@ -170,7 +170,7 @@ const LoginScreen = ({ navigation }) => {
                   {isAdminMode ? 'Admin Password' : 'Password'}
                 </Text>
                 {!isAdminMode && (
-                  <TouchableOpacity 
+                  <TouchableOpacity
                     onPress={handleForgotPassword}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
@@ -189,8 +189,8 @@ const LoginScreen = ({ navigation }) => {
                   autoCapitalize="none"
                   style={[styles.input, { color: themeColors.textPrimary }]}
                 />
-                <TouchableOpacity 
-                  onPress={() => setShowPassword(p => !p)} 
+                <TouchableOpacity
+                  onPress={() => setShowPassword(p => !p)}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                   style={styles.eyeBtn}
                 >
@@ -220,8 +220,8 @@ const LoginScreen = ({ navigation }) => {
 
             {/* Demo Account Button (Only for Standard User) */}
             {!isAdminMode && (
-              <TouchableOpacity 
-                onPress={handleDemoFill} 
+              <TouchableOpacity
+                onPress={handleDemoFill}
                 style={styles.demoBtn}
                 hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
               >

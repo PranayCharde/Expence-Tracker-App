@@ -45,23 +45,42 @@ export const parseReceiptText = (rawText) => {
 
   // 1. AMOUNT EXTRACTION
   let amount = null;
-  const totalKeywords = /(?:total|grand\s*total|net\s*payable|amount\s*due|bill\s*amount|total\s*amount|final\s*amount|net\s*amount|balance\s*due|paid\s*amount)/i;
+  const totalKeywords = /(?:grand\s*total|net\s*payable|amount\s*due|bill\s*amount|total\s*amount|final\s*amount|net\s*amount|balance\s*due|paid\s*amount|total\s*rs|amt\s*payable|sale\s*amt|total\b|amount\b|amt\b|payable\b)/i;
+  const strongTotalKeywords = /(?:grand\s*total|net\s*payable|amount\s*due|bill\s*amount|total\s*amount|final\s*amount|net\s*amount|paid\s*amount)/i;
+  const ignoreLineKeywords = /(?:subtotal|sub\s*total|tax\s*amount|cgst|sgst|igst|vat\b|qty|quantity|vol\b|volume|ltr|litre|liter|density|rate\s*\/|price\s*\/|unit\s*price|discount|round\s*off|points|reward)/i;
+
+  const extractNumberFromLine = (line) => {
+    const currencyMatch = line.match(/(?:₹|rs\.?|inr|\$)\s*([\d,]+(?:\.\d{1,2})?)/i);
+    if (currencyMatch) {
+      const val = parseFloat(currencyMatch[1].replace(/,/g, ''));
+      if (!isNaN(val) && val >= 1 && val < 5000000) return val;
+    }
+
+    const afterKeywordMatch = line.match(
+      /(?:total|grand\s*total|net\s*payable|amount\s*due|bill\s*amount|total\s*amount|final\s*amount|net\s*amount|balance\s*due|paid\s*amount|sale\s*amt|amount|amt|payable)\s*[:=\-]?\s*(?:₹|rs\.?|inr|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i
+    );
+    if (afterKeywordMatch) {
+      const val = parseFloat(afterKeywordMatch[1].replace(/,/g, ''));
+      if (!isNaN(val) && val >= 1 && val < 5000000) return val;
+    }
+
+    const decimalMatch = line.match(/\b([\d,]+\.\d{1,2})\b/);
+    if (decimalMatch) {
+      const val = parseFloat(decimalMatch[1].replace(/,/g, ''));
+      if (!isNaN(val) && val >= 1 && val < 5000000) return val;
+    }
+
+    return null;
+  };
 
   // Search backwards from the end of the receipt (where totals are usually located)
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
-    if (totalKeywords.test(line) && !/subtotal|tax\s*amount/i.test(line)) {
-      // Look for decimal amount with currency symbol or plain decimal
-      const match =
-        line.match(/(?:(?:₹|rs\.?|inr|\$)\s*)?([\d,]+\.\d{2})/i) ||
-        line.match(/(?:₹|rs\.?|inr|\$)\s*([\d,]+(?:\.\d{1,2})?)/i) ||
-        line.match(/([\d,]+\.\d{2})/);
-      if (match) {
-        const val = parseFloat(match[1].replace(/,/g, ''));
-        if (!isNaN(val) && val > 0 && val < 5000000) {
-          amount = val;
-          break;
-        }
+    if (totalKeywords.test(line) && (!ignoreLineKeywords.test(line) || strongTotalKeywords.test(line))) {
+      const val = extractNumberFromLine(line);
+      if (val !== null) {
+        amount = val;
+        break;
       }
     }
   }
@@ -69,11 +88,11 @@ export const parseReceiptText = (rawText) => {
   // Fallback 1: Search total phrase across raw text
   if (!amount) {
     const totalMatch = rawText.match(
-      /(?:total|grand\s*total|net\s*payable|amount\s*due|total\s*amount)[^\d\n]*?([\d,]+\.\d{2})/i
+      /(?:grand\s*total|net\s*payable|amount\s*due|bill\s*amount|total\s*amount|final\s*amount|amount|amt)[^\d\n]{0,15}([\d,]+(?:\.\d{1,2})?)/i
     );
     if (totalMatch) {
       const val = parseFloat(totalMatch[1].replace(/,/g, ''));
-      if (!isNaN(val) && val > 0) amount = val;
+      if (!isNaN(val) && val >= 1 && val < 5000000) amount = val;
     }
   }
 
@@ -85,7 +104,18 @@ export const parseReceiptText = (rawText) => {
       const num = parseFloat(m.replace(/[^\d.]/g, ''));
       if (num > max && num < 1000000) max = num;
     }
-    if (max > 0) amount = max;
+    if (max >= 1) amount = max;
+  }
+
+  // Fallback 3: Largest decimal figure >= 1
+  if (!amount) {
+    const decimalMatches = rawText.match(/\b[\d,]+\.\d{2}\b/g) || [];
+    let max = 0;
+    for (const m of decimalMatches) {
+      const num = parseFloat(m.replace(/,/g, ''));
+      if (num >= 1 && num > max && num < 1000000) max = num;
+    }
+    if (max >= 1) amount = max;
   }
 
   // 2. DATE EXTRACTION

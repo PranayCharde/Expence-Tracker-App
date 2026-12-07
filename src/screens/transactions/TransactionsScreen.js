@@ -7,7 +7,8 @@ import {
   TextInput, 
   TouchableOpacity, 
   RefreshControl,
-  ActivityIndicator 
+  ActivityIndicator,
+  Modal
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { 
@@ -22,7 +23,9 @@ import {
   FileText,
   ChevronRight,
   Camera,
-  Sparkles
+  Sparkles,
+  Calendar,
+  ArrowUpDown
 } from 'lucide-react-native';
 import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
@@ -49,6 +52,22 @@ const TransactionsScreen = ({ navigation }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [methodFilter, setMethodFilter] = useState('all'); // 'all', 'sms', 'Cash', 'Online'
   const [typeFilter, setTypeFilter] = useState('all'); // 'all', 'income', 'expense'
+  const [monthFilter, setMonthFilter] = useState(''); // '' = all months, or 'YYYY-MM'
+  const [sortBy, setSortBy] = useState('date-desc'); // 'date-desc', 'date-asc', 'amount-desc', 'amount-asc'
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+
+  const activeFilterCount =
+    (methodFilter !== 'all' ? 1 : 0) +
+    (typeFilter !== 'all' ? 1 : 0) +
+    (monthFilter ? 1 : 0);
+
+  const resetAllFilters = () => {
+    setMethodFilter('all');
+    setTypeFilter('all');
+    setMonthFilter('');
+    setSortBy('date-desc');
+    setSearchTerm('');
+  };
 
   // Modals
   const [newTxModalOpen, setNewTxModalOpen] = useState(false);
@@ -67,9 +86,23 @@ const TransactionsScreen = ({ navigation }) => {
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const list = snapshot.docs.map(doc => {
         const data = doc.data();
+        let jsDate = new Date();
+        if (data.date?.toDate) {
+          jsDate = data.date.toDate();
+        } else if (data.createdAt?.toDate) {
+          jsDate = data.createdAt.toDate();
+        } else if (data.date) {
+          jsDate = new Date(data.date);
+        }
+        const monthKey = !isNaN(jsDate.getTime())
+          ? `${jsDate.getFullYear()}-${String(jsDate.getMonth() + 1).padStart(2, '0')}`
+          : '';
+
         return {
           id: doc.id,
           ...data,
+          parsedDate: jsDate,
+          monthKey,
           dateStr: formatTransactionDate(data.date || data.createdAt)
         };
       });
@@ -81,9 +114,38 @@ const TransactionsScreen = ({ navigation }) => {
     return unsubscribe;
   }, [user]);
 
-  // Filtered transactions
+  const monthsList = useMemo(() => {
+    const map = new Map();
+    transactions.forEach(t => {
+      if (!t.monthKey || !t.parsedDate || isNaN(t.parsedDate.getTime())) return;
+      if (!map.has(t.monthKey)) {
+        const label = t.parsedDate.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+        map.set(t.monthKey, label);
+      }
+    });
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([value, label]) => ({ value, label }));
+  }, [transactions]);
+
+  const SORT_LABELS = {
+    'date-desc': 'Newest',
+    'date-asc': 'Oldest',
+    'amount-desc': 'Highest',
+    'amount-asc': 'Lowest',
+  };
+
+  const cycleSortBy = () => {
+    const order = ['date-desc', 'date-asc', 'amount-desc', 'amount-asc'];
+    const next = order[(order.indexOf(sortBy) + 1) % order.length];
+    setSortBy(next);
+  };
+
+  // Filtered & sorted transactions
   const filteredList = useMemo(() => {
     return transactions.filter(t => {
+      const matchMonth = monthFilter ? t.monthKey === monthFilter : true;
+
       const matchSearch = searchTerm 
         ? (t.description?.toLowerCase().includes(searchTerm.toLowerCase()) || 
            t.category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -105,9 +167,15 @@ const TransactionsScreen = ({ navigation }) => {
         ? t.amount > 0
         : t.amount < 0;
 
-      return matchSearch && matchMethod && matchType;
+      return matchMonth && matchSearch && matchMethod && matchType;
+    }).sort((a, b) => {
+      if (sortBy === 'date-desc') return b.parsedDate - a.parsedDate;
+      if (sortBy === 'date-asc') return a.parsedDate - b.parsedDate;
+      if (sortBy === 'amount-desc') return Math.abs(b.amount) - Math.abs(a.amount);
+      if (sortBy === 'amount-asc') return Math.abs(a.amount) - Math.abs(b.amount);
+      return 0;
     });
-  }, [transactions, searchTerm, methodFilter, typeFilter]);
+  }, [transactions, monthFilter, searchTerm, methodFilter, typeFilter, sortBy]);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
@@ -149,75 +217,54 @@ const TransactionsScreen = ({ navigation }) => {
         </View>
       </View>
 
-      {/* Filter Tabs */}
+      {/* Clean Single-Row Filter & Sort Bar */}
       <View style={styles.filtersBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterPillsScroll}>
-          {/* Method Filter Tabs */}
           <TouchableOpacity
-            onPress={() => setMethodFilter('all')}
-            style={[styles.filterPill, methodFilter === 'all' && styles.filterPillActive]}
-          >
-            <Text style={[styles.filterPillText, methodFilter === 'all' && styles.filterPillTextActive]}>
-              All Methods
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setMethodFilter('sms')}
+            onPress={() => setFilterModalOpen(true)}
             style={[
-              styles.filterPill, 
-              methodFilter === 'sms' && [styles.filterPillActive, { backgroundColor: '#2563eb' }]
+              styles.filterPill,
+              monthFilter ? styles.filterPillActive : { backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9' }
             ]}
           >
-            <Smartphone size={13} color={methodFilter === 'sms' ? '#ffffff' : '#2563eb'} style={{ marginRight: 4 }} />
-            <Text style={[styles.filterPillText, methodFilter === 'sms' && styles.filterPillTextActive]}>
-              SMS Log ({transactions.filter(t => t.source === 'sms_auto_detected' || t.smsReferenceId || t.bank).length})
+            <Calendar size={13} color={monthFilter ? '#ffffff' : themeColors.textSecondary} style={{ marginRight: 5 }} />
+            <Text style={[styles.filterPillText, monthFilter && styles.filterPillTextActive]}>
+              {monthFilter ? (monthsList.find(m => m.value === monthFilter)?.label || monthFilter) : 'All Months'}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => setMethodFilter('Cash')}
-            style={[styles.filterPill, methodFilter === 'Cash' && styles.filterPillActive]}
+            onPress={cycleSortBy}
+            style={[styles.filterPill, { backgroundColor: isDarkMode ? '#1e293b' : '#e0f2fe' }]}
           >
-            <Banknote size={13} color={methodFilter === 'Cash' ? '#ffffff' : colors.primaryDark} style={{ marginRight: 4 }} />
-            <Text style={[styles.filterPillText, methodFilter === 'Cash' && styles.filterPillTextActive]}>
-              Cash Only
+            <ArrowUpDown size={13} color={colors.primary} style={{ marginRight: 5 }} />
+            <Text style={[styles.filterPillText, { color: colors.primary }]}>
+              {SORT_LABELS[sortBy]}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => setMethodFilter('Online')}
-            style={[styles.filterPill, methodFilter === 'Online' && styles.filterPillActive]}
+            onPress={() => setFilterModalOpen(true)}
+            style={[
+              styles.filterPill,
+              activeFilterCount > 0 ? styles.filterPillActive : { backgroundColor: isDarkMode ? '#1e293b' : '#f1f5f9' }
+            ]}
           >
-            <Smartphone size={13} color={methodFilter === 'Online' ? '#ffffff' : '#6d28d9'} style={{ marginRight: 4 }} />
-            <Text style={[styles.filterPillText, methodFilter === 'Online' && styles.filterPillTextActive]}>
-              Online / UPI
+            <Filter size={13} color={activeFilterCount > 0 ? '#ffffff' : themeColors.textSecondary} style={{ marginRight: 5 }} />
+            <Text style={[styles.filterPillText, activeFilterCount > 0 && styles.filterPillTextActive]}>
+              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
             </Text>
           </TouchableOpacity>
 
-          <View style={styles.divider} />
-
-          {/* Type Filter Tabs */}
-          <TouchableOpacity
-            onPress={() => setTypeFilter('all')}
-            style={[styles.typePill, typeFilter === 'all' && styles.typePillActive]}
-          >
-            <Text style={[styles.typePillText, typeFilter === 'all' && styles.typePillTextActive]}>All Types</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setTypeFilter('expense')}
-            style={[styles.typePill, typeFilter === 'expense' && styles.typePillExpenseActive]}
-          >
-            <Text style={[styles.typePillText, typeFilter === 'expense' && styles.typePillTextActive]}>Expenses</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setTypeFilter('income')}
-            style={[styles.typePill, typeFilter === 'income' && styles.typePillIncomeActive]}
-          >
-            <Text style={[styles.typePillText, typeFilter === 'income' && styles.typePillTextActive]}>Income</Text>
-          </TouchableOpacity>
+          {(activeFilterCount > 0 || sortBy !== 'date-desc' || searchTerm) && (
+            <TouchableOpacity
+              onPress={resetAllFilters}
+              style={[styles.filterPill, { backgroundColor: isDarkMode ? '#3f1d1d' : '#fee2e2' }]}
+            >
+              <X size={13} color={colors.danger} style={{ marginRight: 4 }} />
+              <Text style={[styles.filterPillText, { color: colors.danger }]}>Reset</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       </View>
 
@@ -338,6 +385,125 @@ const TransactionsScreen = ({ navigation }) => {
       </TouchableOpacity>
 
       {/* Modals */}
+      <Modal
+        visible={filterModalOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setFilterModalOpen(false)}
+      >
+        <View style={styles.sheetBackdrop}>
+          <TouchableOpacity
+            style={{ flex: 1 }}
+            activeOpacity={1}
+            onPress={() => setFilterModalOpen(false)}
+          />
+          <View style={[styles.sheetContainer, { backgroundColor: themeColors.surface, borderTopColor: themeColors.border }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, { color: themeColors.textPrimary }]}>Filter & Sort</Text>
+              <TouchableOpacity onPress={() => setFilterModalOpen(false)} style={styles.sheetCloseBtn}>
+                <X size={20} color={themeColors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetBody}>
+              {/* Month */}
+              <Text style={[styles.sheetSectionLabel, { color: themeColors.textSecondary }]}>MONTH</Text>
+              <View style={styles.sheetChipWrap}>
+                <TouchableOpacity
+                  onPress={() => setMonthFilter('')}
+                  style={[styles.sheetChip, monthFilter === '' && styles.sheetChipActive]}
+                >
+                  <Text style={[styles.sheetChipText, monthFilter === '' && styles.sheetChipTextActive]}>All Months</Text>
+                </TouchableOpacity>
+                {monthsList.map(m => (
+                  <TouchableOpacity
+                    key={m.value}
+                    onPress={() => setMonthFilter(m.value)}
+                    style={[styles.sheetChip, monthFilter === m.value && styles.sheetChipActive]}
+                  >
+                    <Text style={[styles.sheetChipText, monthFilter === m.value && styles.sheetChipTextActive]}>{m.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Sort By */}
+              <Text style={[styles.sheetSectionLabel, { color: themeColors.textSecondary }]}>SORT BY</Text>
+              <View style={styles.sheetChipWrap}>
+                {[
+                  { id: 'date-desc', label: 'Newest First' },
+                  { id: 'date-asc', label: 'Oldest First' },
+                  { id: 'amount-desc', label: 'Highest Amount' },
+                  { id: 'amount-asc', label: 'Lowest Amount' },
+                ].map(opt => (
+                  <TouchableOpacity
+                    key={opt.id}
+                    onPress={() => setSortBy(opt.id)}
+                    style={[styles.sheetChip, sortBy === opt.id && styles.sheetChipActive]}
+                  >
+                    <Text style={[styles.sheetChipText, sortBy === opt.id && styles.sheetChipTextActive]}>{opt.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Type */}
+              <Text style={[styles.sheetSectionLabel, { color: themeColors.textSecondary }]}>TYPE</Text>
+              <View style={styles.sheetChipWrap}>
+                {[
+                  { id: 'all', label: 'All Types' },
+                  { id: 'expense', label: 'Expenses' },
+                  { id: 'income', label: 'Income' },
+                ].map(opt => (
+                  <TouchableOpacity
+                    key={opt.id}
+                    onPress={() => setTypeFilter(opt.id)}
+                    style={[styles.sheetChip, typeFilter === opt.id && styles.sheetChipActive]}
+                  >
+                    <Text style={[styles.sheetChipText, typeFilter === opt.id && styles.sheetChipTextActive]}>{opt.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Payment Method */}
+              <Text style={[styles.sheetSectionLabel, { color: themeColors.textSecondary }]}>PAYMENT METHOD</Text>
+              <View style={styles.sheetChipWrap}>
+                {[
+                  { id: 'all', label: 'All Methods' },
+                  { id: 'Online', label: 'Online / UPI' },
+                  { id: 'Cash', label: 'Cash Only' },
+                  { id: 'sms', label: 'SMS Detected' },
+                ].map(opt => (
+                  <TouchableOpacity
+                    key={opt.id}
+                    onPress={() => setMethodFilter(opt.id)}
+                    style={[styles.sheetChip, methodFilter === opt.id && styles.sheetChipActive]}
+                  >
+                    <Text style={[styles.sheetChipText, methodFilter === opt.id && styles.sheetChipTextActive]}>{opt.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+
+            <View style={[styles.sheetFooter, { borderTopColor: themeColors.border }]}>
+              <TouchableOpacity
+                onPress={() => {
+                  resetAllFilters();
+                  setFilterModalOpen(false);
+                }}
+                style={[styles.sheetResetBtn, { borderColor: themeColors.border }]}
+              >
+                <Text style={[styles.sheetResetText, { color: themeColors.textPrimary }]}>Reset</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setFilterModalOpen(false)}
+                style={styles.sheetApplyBtn}
+              >
+                <Text style={styles.sheetApplyText}>Done</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <AutoLogReceiptModal
         visible={autoLogModalOpen}
         onClose={() => setAutoLogModalOpen(false)}
@@ -621,6 +787,98 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 8,
     elevation: 6,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  sheetContainer: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    maxHeight: '80%',
+    paddingBottom: 20,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 12,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  sheetCloseBtn: {
+    padding: 4,
+  },
+  sheetBody: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+  },
+  sheetSectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  sheetChipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  sheetChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+  },
+  sheetChipActive: {
+    backgroundColor: colors.primary,
+  },
+  sheetChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  sheetChipTextActive: {
+    color: '#ffffff',
+  },
+  sheetFooter: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+  sheetResetBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetResetText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  sheetApplyBtn: {
+    flex: 2,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetApplyText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#ffffff',
   },
 });
 

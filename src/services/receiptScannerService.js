@@ -261,23 +261,72 @@ export const scanReceiptImage = async (base64Data) => {
       }
 
       const parsedText = result.ParsedResults?.[0]?.ParsedText || '';
-      if (!parsedText.trim()) {
-        return {
-          success: false,
-          error: 'No text was detected in the receipt photo. Ensure the image is clear and well-lit.',
-          data: null
-        };
+      if (parsedText.trim()) {
+        const extracted = parseReceiptText(parsedText);
+        if (extracted.amount) {
+          return {
+            success: true,
+            data: extracted
+          };
+        }
       }
-
-      const extracted = parseReceiptText(parsedText);
-      return {
-        success: true,
-        data: extracted
-      };
     } catch (err) {
       lastError = err.message;
       console.warn(`[ReceiptScannerService] OCR scan attempt with key failed:`, err);
     }
+  }
+
+  // Gemini Vision Fallback if OCR.space failed or missed amount
+  try {
+    const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
+    if (apiKey) {
+      const match = formattedBase64.match(/^data:([^;]+);base64,(.+)$/);
+      const mimeType = match ? match[1] : 'image/jpeg';
+      const rawBase64 = match ? match[2] : base64Data;
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  {
+                    text: 'Extract receipt details as JSON only: {"amount": <number>, "merchant": "<string>", "date": "<YYYY-MM-DD or null>", "category": "<Dining|Groceries|Transport|Utilities|Medical|Entertainment|Shopping|Other>", "paymentMethod": "<Online / UPI|Cash|Credit / Debit Card>"}'
+                  },
+                  { inline_data: { mime_type: mimeType, data: rawBase64 } }
+                ]
+              }
+            ],
+            generationConfig: { temperature: 0.1, maxOutputTokens: 256 }
+          })
+        }
+      );
+      if (res.ok) {
+        const json = await res.json();
+        const txt = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const jsonMatch = txt.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (parsed?.amount && Number(parsed.amount) > 0) {
+            return {
+              success: true,
+              data: {
+                amount: Number(parsed.amount),
+                merchant: parsed.merchant || 'Store Purchase',
+                date: parsed.date || null,
+                category: parsed.category || 'Shopping',
+                paymentMethod: parsed.paymentMethod || 'Online / UPI',
+                rawText: txt
+              }
+            };
+          }
+        }
+      }
+    }
+  } catch (visErr) {
+    console.warn('[ReceiptScannerService] Gemini Vision fallback notice:', visErr);
   }
 
   return {

@@ -19,6 +19,8 @@ import {
   CreditCard, 
   Banknote, 
   ChevronRight,
+  ChevronLeft,
+  Calendar,
   Sparkles,
   User,
   Smartphone,
@@ -48,6 +50,23 @@ const DashboardScreen = ({ navigation }) => {
   const [budgets, setBudgets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedMonthDate, setSelectedMonthDate] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+
+  const isCurrentMonth = useMemo(() => {
+    const now = new Date();
+    return selectedMonthDate.getFullYear() === now.getFullYear() && selectedMonthDate.getMonth() === now.getMonth();
+  }, [selectedMonthDate]);
+
+  const selectedMonthLabel = useMemo(() => {
+    return selectedMonthDate.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+  }, [selectedMonthDate]);
+
+  const shiftMonth = (delta) => {
+    setSelectedMonthDate(prev => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+  };
 
   // Modals
   const [newTxModalOpen, setNewTxModalOpen] = useState(false);
@@ -73,9 +92,19 @@ const DashboardScreen = ({ navigation }) => {
     const unsubTx = onSnapshot(q, (snapshot) => {
       const list = snapshot.docs.map(doc => {
         const data = doc.data();
+        let jsDate = new Date();
+        if (data.date?.toDate) {
+          jsDate = data.date.toDate();
+        } else if (data.createdAt?.toDate) {
+          jsDate = data.createdAt.toDate();
+        } else if (data.date) {
+          jsDate = new Date(data.date);
+        }
+
         return {
           id: doc.id,
           ...data,
+          parsedDate: jsDate,
           dateStr: formatTransactionDate(data.date || data.createdAt)
         };
       });
@@ -113,27 +142,35 @@ const DashboardScreen = ({ navigation }) => {
     };
   }, [user]);
 
-  // Financial Stats Calculation (Strict ATM & Cash Accounting)
+  // Transactions strictly for the selected month (resets cleanly every new month)
+  const monthTxs = useMemo(() => {
+    const selYear = selectedMonthDate.getFullYear();
+    const selMonth = selectedMonthDate.getMonth();
+    return transactions.filter(t => {
+      const d = t.parsedDate;
+      return d && !isNaN(d.getTime()) && d.getFullYear() === selYear && d.getMonth() === selMonth;
+    });
+  }, [transactions, selectedMonthDate]);
+
+  // Financial Stats Calculation (Monthly Reset for Net Balance, Income & Spending; Live Cash Balance)
   const stats = useMemo(() => {
-    // Real Income: Excludes ATM withdrawals (which are account transfers, not new income)
-    const totalIncome = transactions
+    // Monthly Real Income: Excludes ATM withdrawals
+    const totalIncome = monthTxs
       .filter(t => t.amount > 0 && t.category !== 'ATM Withdrawal')
       .reduce((sum, t) => sum + t.amount, 0);
 
-    // Real Expenses: Excludes ATM withdrawals (which convert bank balance to cash, not spend)
-    const totalExpense = transactions
+    // Monthly Real Expenses: Excludes ATM withdrawals
+    const totalExpense = monthTxs
       .filter(t => t.amount < 0 && t.category !== 'ATM Withdrawal')
       .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
     const totalBalance = totalIncome - totalExpense;
 
-    // Physical Cash Balance:
-    // Cash In: Positive cash transactions OR ATM withdrawals that put cash into wallet
+    // Live Physical Cash Balance (persists across months)
     const cashIn = transactions
       .filter(t => (t.paymentMethod === 'Cash' && t.amount > 0) || t.category === 'ATM Withdrawal')
       .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
-    // Cash Out: Negative cash expenses (excluding ATM transfers)
     const cashOut = transactions
       .filter(t => t.paymentMethod === 'Cash' && t.amount < 0 && t.category !== 'ATM Withdrawal')
       .reduce((sum, t) => sum + Math.abs(t.amount), 0);
@@ -141,7 +178,7 @@ const DashboardScreen = ({ navigation }) => {
     const cashBalance = cashIn - cashOut;
 
     return { totalBalance, totalIncome, totalExpense, cashBalance };
-  }, [transactions]);
+  }, [monthTxs, transactions]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -187,21 +224,47 @@ const DashboardScreen = ({ navigation }) => {
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
       >
-        {/* Welcome Greeting */}
-        <View style={styles.greetingBox}>
-          <Text style={[styles.greetingText, { color: themeColors.textPrimary }]}>
-            Hello, {user?.displayName?.split(' ')[0] || 'there'} 👋
-          </Text>
-          <Text style={[styles.greetingSub, { color: themeColors.textSecondary }]}>
-            Here is your financial summary for this month
-          </Text>
+        {/* Welcome Greeting + Monthly Switcher */}
+        <View style={styles.greetingRow}>
+          <View style={styles.greetingBox}>
+            <Text style={[styles.greetingText, { color: themeColors.textPrimary }]}>
+              Hello, {user?.displayName?.split(' ')[0] || 'there'} 👋
+            </Text>
+            <Text style={[styles.greetingSub, { color: themeColors.textSecondary }]}>
+              Monthly dashboard for {selectedMonthLabel}
+            </Text>
+          </View>
+
+          <View style={[styles.monthSwitcherPill, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
+            <TouchableOpacity onPress={() => shiftMonth(-1)} style={styles.monthArrowBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <ChevronLeft size={16} color={themeColors.textSecondary} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                const d = new Date();
+                setSelectedMonthDate(new Date(d.getFullYear(), d.getMonth(), 1));
+              }}
+              style={styles.monthLabelBtn}
+            >
+              <Calendar size={12} color={colors.primary} style={{ marginRight: 4 }} />
+              <Text style={[styles.monthLabelText, { color: themeColors.textPrimary }]}>{selectedMonthLabel}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={isCurrentMonth}
+              onPress={() => shiftMonth(1)}
+              style={[styles.monthArrowBtn, isCurrentMonth && { opacity: 0.3 }]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <ChevronRight size={16} color={themeColors.textSecondary} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Hero Total Balance Card */}
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
             <View>
-              <Text style={styles.heroLabel}>Total Net Balance</Text>
+              <Text style={styles.heroLabel}>Monthly Net Balance ({selectedMonthLabel})</Text>
               <Text style={styles.heroAmount}>{formatCurrency(stats.totalBalance)}</Text>
             </View>
             <View style={styles.heroIconCircle}>
@@ -338,21 +401,21 @@ const DashboardScreen = ({ navigation }) => {
             </TouchableOpacity>
           </View>
           <TouchableOpacity onPress={() => navigation.navigate('Transactions')}>
-            <Text style={styles.seeAllText}>See all ({transactions.length})</Text>
+            <Text style={styles.seeAllText}>See all ({monthTxs.length})</Text>
           </TouchableOpacity>
         </View>
 
         {loading ? (
           <ActivityIndicator color={colors.primary} style={{ marginVertical: 20 }} />
-        ) : transactions.length === 0 ? (
+        ) : monthTxs.length === 0 ? (
           <Card style={styles.emptyCard}>
             <Banknote size={32} color={colors.primary} />
-            <Text style={[styles.emptyTitle, { color: themeColors.textPrimary }]}>No transactions yet</Text>
-            <Text style={styles.emptySubtitle}>Tap "+ Add Online" or "Spend Cash" to log your first record.</Text>
+            <Text style={[styles.emptyTitle, { color: themeColors.textPrimary }]}>No transactions for {selectedMonthLabel}</Text>
+            <Text style={styles.emptySubtitle}>Fresh monthly dashboard! Tap "+ Add Online" or "Spend Cash" to log your first record.</Text>
           </Card>
         ) : (
           <View style={styles.txList}>
-            {transactions.slice(0, 5).map(tx => {
+            {monthTxs.slice(0, 5).map(tx => {
               const isIncome = tx.amount > 0;
               const isCash = tx.paymentMethod === 'Cash';
 
@@ -849,6 +912,32 @@ const styles = StyleSheet.create({
     color: '#94a3b8',
     textAlign: 'center',
     maxWidth: 220,
+  },
+  greetingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  monthSwitcherPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+  },
+  monthArrowBtn: {
+    padding: 2,
+  },
+  monthLabelBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  monthLabelText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
 });
 

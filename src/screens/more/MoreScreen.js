@@ -25,7 +25,11 @@ import {
   FileText,
   SlidersHorizontal,
   Sparkles,
-  ShieldAlert
+  ShieldAlert,
+  Repeat,
+  PiggyBank,
+  Users,
+  Landmark
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
@@ -76,6 +80,15 @@ const MoreScreen = ({ navigation }) => {
 
   const HUB_ITEMS = [
     {
+      id: 'aiAdvisor',
+      title: 'SpendWise AI Advisor',
+      subtitle: 'Smart savings tips, budget alerts & daily spend',
+      icon: Sparkles,
+      color: '#059669',
+      bg: '#ecfdf5',
+      onPress: () => navigation.navigate('AiAdvisor')
+    },
+    {
       id: 'budgets',
       title: 'Monthly Budgets',
       subtitle: 'Set spending limits & track progress',
@@ -83,6 +96,42 @@ const MoreScreen = ({ navigation }) => {
       color: '#3b82f6',
       bg: '#eff6ff',
       onPress: () => navigation.navigate('Budgets')
+    },
+    {
+      id: 'recurringBills',
+      title: 'Recurring Bills & Subscriptions',
+      subtitle: 'Track rent, Wi-Fi, Netflix, EMIs & due dates',
+      icon: Repeat,
+      color: '#10b981',
+      bg: '#ecfdf5',
+      onPress: () => navigation.navigate('RecurringBills')
+    },
+    {
+      id: 'savingsGoals',
+      title: 'Savings Goals & Sinking Funds',
+      subtitle: 'Save toward emergency funds, trips & targets',
+      icon: PiggyBank,
+      color: '#059669',
+      bg: '#d1fae5',
+      onPress: () => navigation.navigate('SavingsGoals')
+    },
+    {
+      id: 'splitBills',
+      title: 'Split Bills & IOUs',
+      subtitle: 'Track who owes whom & settle in one tap',
+      icon: Users,
+      color: '#6366f1',
+      bg: '#eef2ff',
+      onPress: () => navigation.navigate('SplitBills')
+    },
+    {
+      id: 'accounts',
+      title: 'Bank & Card Accounts',
+      subtitle: 'Manage HDFC, SBI, UPI wallets & credit cards',
+      icon: Landmark,
+      color: '#2563eb',
+      bg: '#dbeafe',
+      onPress: () => navigation.navigate('Accounts')
     },
     {
       id: 'reports',

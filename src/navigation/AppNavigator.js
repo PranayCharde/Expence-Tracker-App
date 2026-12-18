@@ -25,6 +25,11 @@ import TransactionsScreen from '../screens/transactions/TransactionsScreen';
 import CashWalletScreen from '../screens/cash/CashWalletScreen';
 import BudgetsScreen from '../screens/budgets/BudgetsScreen';
 import ReportsScreen from '../screens/reports/ReportsScreen';
+import RecurringBillsScreen from '../screens/recurring/RecurringBillsScreen';
+import SavingsGoalsScreen from '../screens/goals/SavingsGoalsScreen';
+import SplitBillsScreen from '../screens/splits/SplitBillsScreen';
+import AccountsScreen from '../screens/accounts/AccountsScreen';
+import AiAdvisorScreen from '../screens/ai/AiAdvisorScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
 import LoggedTransactionScreen from '../screens/transactions/LoggedTransactionScreen';
 import SmsLogScreen from '../screens/transactions/SmsLogScreen';
@@ -182,6 +187,41 @@ const AppStack = () => {
       <Stack.Screen 
         name="AdminPanel" 
         component={AdminPanelScreen} 
+        options={{ 
+          animation: 'slide_from_right'
+        }} 
+      />
+      <Stack.Screen 
+        name="RecurringBills" 
+        component={RecurringBillsScreen} 
+        options={{ 
+          animation: 'slide_from_right'
+        }} 
+      />
+      <Stack.Screen 
+        name="SavingsGoals" 
+        component={SavingsGoalsScreen} 
+        options={{ 
+          animation: 'slide_from_right'
+        }} 
+      />
+      <Stack.Screen 
+        name="SplitBills" 
+        component={SplitBillsScreen} 
+        options={{ 
+          animation: 'slide_from_right'
+        }} 
+      />
+      <Stack.Screen 
+        name="Accounts" 
+        component={AccountsScreen} 
+        options={{ 
+          animation: 'slide_from_right'
+        }} 
+      />
+      <Stack.Screen 
+        name="AiAdvisor" 
+        component={AiAdvisorScreen} 
         options={{ 
           animation: 'slide_from_right'
         }} 
